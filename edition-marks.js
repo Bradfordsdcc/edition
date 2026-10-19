@@ -43,7 +43,6 @@
   var CFG = {
     url: 'https://jtelqybifbiazhmltear.supabase.co',
     key: 'sb_publishable_YS4zJgl-oPOL2GRKvhNqoQ_uD85_ZEO',
-    clearCode: 'kumeyaay',
     pollMs: 8000,
     maxMarks: 4000,
 
@@ -699,25 +698,6 @@
     });
   }
 
-  function maybeClear() {
-    var code = new URLSearchParams(location.search).get('clear');
-    if (!code || code !== CFG.clearCode) return;
-    var c = db();
-    if (!c) return;
-    if (!window.confirm('Erase every mark for ' + TERM + '?')) return;
-    load().then(function () {
-      var ids = MARKS.map(function (m) { return m.id; });
-      if (!ids.length) { alert('Nothing to clear.'); return; }
-      c.rpc('erase_marks', { ids: ids, eraser: 'clear-code' })
-        .then(function (res) {
-          if (res.error) { alert('Clear failed: ' + res.error.message); return; }
-          MARKS = []; renderCommitted();
-          alert('Cleared ' + res.data + ' marks for ' + TERM +
-                '. Restorable from the SQL editor.');
-        });
-    });
-  }
-
   var rzTimer;
   function onResize() {
     clearTimeout(rzTimer);
@@ -735,7 +715,6 @@
     setVisible(false);
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
-    maybeClear();
   }
   if (document.readyState === 'complete') boot();
   else window.addEventListener('load', boot);
