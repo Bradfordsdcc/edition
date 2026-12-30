@@ -1,39 +1,53 @@
 # ============================================================
 #  Keeps the Edition Supabase project awake.
+#  Lives at:  .github/workflows/keepalive.yml
 #
-#  Free projects pause after about a week with no API requests.
-#  This makes one tiny read every three days, which is enough to
-#  count as activity and costs nothing.
-#
-#  Put this at:  .github/workflows/keepalive.yml
+#  Two clocks to beat:
+#   - Supabase pauses a free project after ~7 days of low activity,
+#     so this reads one row from the marks table every day.
+#   - GitHub switches off scheduled workflows after 60 days with no
+#     repo activity, so if the last commit is over 30 days old this
+#     also commits a one-line timestamp file.
 # ============================================================
 name: Keep Supabase awake
 
 on:
   schedule:
-    # 14:00 UTC on the 1st, 4th, 7th ... of each month — roughly
-    # every three days, comfortably inside the seven-day window
-    - cron: '0 14 */3 * *'
-  workflow_dispatch:        # lets you run it by hand from the Actions tab
+    - cron: '17 14 * * *'   # daily, 14:17 UTC
+  workflow_dispatch:        # adds the "Run workflow" button
+
+permissions:
+  contents: write           # needed for the timestamp commit
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Keep this schedule alive
+        run: |
+          LAST=$(git log -1 --format=%ct)
+          AGE=$(( ($(date +%s) - LAST) / 86400 ))
+          echo "Last commit was $AGE days ago"
+          if [ "$AGE" -ge 30 ]; then
+            date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/heartbeat
+            git config user.name  "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/heartbeat
+            git commit -m "Heartbeat: keep the scheduled ping enabled"
+            git push
+          fi
+
       - name: Read one row from the marks table
+        if: always()
         run: |
           URL="https://jtelqybifbiazhmltear.supabase.co/rest/v1/marks?select=id&limit=1"
           KEY="sb_publishable_YS4zJgl-oPOL2GRKvhNqoQ_uD85_ZEO"
-
-          CODE=$(curl -s -o /tmp/body.txt -w "%{http_code}" \
-            "$URL" -H "apikey: $KEY")
-
+          CODE=$(curl -s --retry 3 --retry-delay 10 --max-time 30 \
+            -o /tmp/body.txt -w "%{http_code}" "$URL" -H "apikey: $KEY" || true)
           echo "HTTP $CODE"
-          cat /tmp/body.txt
-
-          # 200 means awake and answering. Anything else should fail the
-          # run so the notification email tells you something is wrong.
           if [ "$CODE" != "200" ]; then
-            echo "::error::Supabase did not answer with 200 — the project may be paused."
+            echo "::error::Supabase did not answer with 200. The project may be paused."
             exit 1
           fi
